@@ -1219,7 +1219,7 @@
 - 알아둘 점: 정리 전송(`send_bot_message_raw`, `send_html_document`)은 예외를 모두 None으로 처리해 바뀐 것이 없다.
 
 ### 2026-12-02 관측 스택을 별도 저장소로 분리
-- 상태: 완료 (push 전, 사용자 확인 대기)
+- 상태: 완료 (봇 저장소 push와 배포 완료, 관측 저장소는 GitHub 비공개 `observability`로 push)
 - 배경: Grafana에 포트폴리오 조회 대시보드까지 들어가 봇 저장소와 상관없는 설정이 늘었다. 사용자가 관측 스택 전체를 따로 빼기로 정했다.
 - 바뀐 것:
   - `observability/`를 `git subtree split`으로 이력째 `~/observability`(새 로컬 저장소, GitHub 원격 없음)로 옮겼다. 봇 저장소에서는 폴더를 지우고 `architecture.png`만 `docs/`로 옮겨 README 그림을 유지했다.
@@ -1229,3 +1229,4 @@
   - `AGENTS.md` 관측성 절은 봇 쪽 규칙만 남기고 스택 규칙은 `~/observability/AGENTS.md`로 옮겼다. `deploy.yml`의 `observability/**` 제외 줄은 남겨 두었다(배포에 영향 없음).
 - 확인: 새 스택 6개 서비스 기동, Grafana health ok, Prometheus 대상 5개 up과 15일 이상 이전 표본, Loki 32일치 로그와 새 로그 유입, 전환 뒤 봇 trace(`message.process`) 수신, 포트폴리오 조회 동기화 정상.
 - 알아둘 점: 봇 로그 토큰을 바꾸면 봇 `.env`와 `~/.config/observability/.env`를 같이 고친다. 예전 볼륨과 예전 설정 폴더(`~/.config/telegram-bot/observability`, `~/.local/state/telegram-bot/portfolio-views`)는 며칠 써 본 뒤 지운다.
+  - 공개 미러: 처음 push에서 `observability/`가 지워졌으나 사용자가 미러에는 남기길 원해 분리 직전 파일을 되살리고 `observability/README.md`에 별도 비공개 저장소로 분리했다는 안내를 넣었다. `mirror-push.sh`에 `MIRROR_ONLY_DIRS = {'observability'}`를 두어 이후 미러 push에서도 지우지 않는다.

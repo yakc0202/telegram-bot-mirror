@@ -40,6 +40,8 @@ EXCLUDE = {
 RENAME = {'.github/workflows/deploy.yml': 'docs/deploy.yml.reference'}
 # 미러에만 있는 파일(지우지 않음)
 MIRROR_ONLY = {'.env.example'}
+# 미러에만 남겨 두는 폴더(지우지 않음): 관측 스택은 별도 비공개 저장소로 분리했고 미러에는 분리 직전 모습을 둔다
+MIRROR_ONLY_DIRS = {'observability'}
 
 # .env 에서 보안 값 수집: 이름에 TOKEN/KEY/HASH/API_ID/PHONE/CHAT 이 들어간 항목
 # 5자 미만 값은 가리지 않는다(숫자·단어 일부까지 바뀌어 코드가 깨짐). 건너뛴 이름만 알린다.
@@ -142,7 +144,7 @@ targets = {f: RENAME.get(f, f) for f in tracked}
 keep = set(targets.values()) | MIRROR_ONLY
 for p in list(mirror.rglob('*')):
     rel = p.relative_to(mirror)
-    if rel.parts[0] != '.git' and p.is_file() and str(rel) not in keep:
+    if rel.parts[0] not in {'.git'} | MIRROR_ONLY_DIRS and p.is_file() and str(rel) not in keep:
         p.unlink()
 
 leaks, masked = [], 0
