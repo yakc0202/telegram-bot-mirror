@@ -413,7 +413,7 @@ for _handler in logging.getLogger().handlers:
 
 # ── 트레이싱(OpenTelemetry) ──
 # OTEL_EXPORTER_OTLP_ENDPOINT(예: http://127.0.0.1:4318)가 있을 때만 trace를 내보냄. 없으면 API 기본 no-op이라
-# 수집기(observability/) 없이 배포해도 동작이 같음. span에는 메시지 본문·키 값을 넣지 않음.
+# 수집기(~/observability) 없이 배포해도 동작이 같음. span에는 메시지 본문·키 값을 넣지 않음.
 from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
 if os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"):

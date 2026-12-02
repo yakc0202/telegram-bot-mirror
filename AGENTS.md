@@ -46,7 +46,7 @@ Claude Code·Codex 등 이 저장소에서 작업하는 모든 에이전트에 �
 
 1. `python3 -m py_compile main.py`로 문법 확인, 가능하면 실제 데이터로 dry-run.
 2. 커밋 후 `git push origin main`. push하면 self-hosted Actions가 봇을 재시작하므로
-   **push 전에 사용자 확인을 받는다**. `*.md`·`observability/`·`feedback/`만 바뀐 push는 배포하지 않는다(두 폴더는 `~/telegram-bot`에서 바로 쓰므로 그곳에서 고친다).
+   **push 전에 사용자 확인을 받는다**. `*.md`·`feedback/`만 바뀐 push는 배포하지 않는다(`feedback/`는 `~/telegram-bot`에서 바로 쓰므로 그곳에서 고친다).
 3. `./mirror-push.sh --push`로 공개 미러에 반영.
 4. 위 단계를 하나라도 못 했으면 "완료"라 하지 않고 남은 일을 기록·보고한다.
 
@@ -177,17 +177,13 @@ Claude Code·Codex 등 이 저장소에서 작업하는 모든 에이전트에 �
 
 ### 관측성 (트레이싱·SLO)
 
-- `observability/`: 로컬 Tempo·Prometheus·Alertmanager·Grafana(colima Docker, 포트는 127.0.0.1만). 실행 `observability/up.sh`, Grafana `http://127.0.0.1:3000`.
+- 관측 스택(Tempo, Prometheus, Alertmanager, Loki, Alloy, Grafana)은 별도 저장소 `~/observability`에 있다. 실행 `~/observability/up.sh`, Grafana `http://127.0.0.1:3000`. 스택 설정, 보안 값, 폰 접속, 포트폴리오 조회 규칙은 그 저장소의 `AGENTS.md`를 따른다.
 - 봇은 `.env`에 `OTEL_EXPORTER_OTLP_ENDPOINT`가 있을 때만 trace를 보낸다(없으면 no-op).
 - span: `message.process`(루트, `bot.mode` live/catchup, `bot.outcome`) → `stage.*`(`bot.lock_wait_ms`)·`stage.send`(사진·앨범은 그 아래 `send.download`·`send.upload`) → `llm.call`(논리 호출 1번, SLO 기준) → `gemini.request`(키 번호·시도 순서·HTTP 상태).
 - span에 메시지 본문·키 값·채팅방 ID를 넣지 않는다.
-- span 이름·속성을 바꾸면 `slo-rules.yml`, `tempo.yaml`의 `dimensions`, 대시보드 JSON도 같이 고친다.
-- Alertmanager 설정은 `up.sh`가 `.env`로 저장소 밖(`~/.config/telegram-bot/observability/`)에 만든다. 틀(`alertmanager.yml.tmpl`)에 보안 값을 쓰지 않는다.
+- span 이름·속성을 바꾸면 `~/observability`의 `slo-rules.yml`, `tempo.yaml`의 `dimensions`, 대시보드 JSON도 같이 고친다.
 - 시험 trace는 `OTEL_SERVICE_NAME`을 `telegram-bot`이 아닌 이름으로 보내 SLO에 섞이지 않게 한다.
-- 봇 로그: Alloy가 `~/Documents/logs/telegram-bot/stderr.log`를 읽어 Loki(90일 보관)로 보낸다. WARNING 이상은 Loki 규칙(`loki-rules/fake/bot-warnings.yml`)이 메시지 앞 80자별로 5분 단위로 묶어 Alertmanager → 로그 채팅방으로 보낸다. 봇의 줄 단위 WARNING 전송은 `.env` `LOG_SHIP_WARNING=false`로 끈다.
-- 로그 수집이 멈추면 WARNING 알림도 멈추므로 `LogPipelineDown`(Prometheus)을 유지한다.
-- 폰 접속: Cloudflare Tunnel(`~/.cloudflared/config.yml`, LaunchAgent `dev.yakc0202.cloudflared-grafana`) → `127.0.0.1:3000`, Cloudflare Access(내 이메일만)로 막고 터널도 Access JWT(`originRequest.access`)를 검사한다. Grafana는 익명 관리자라 Access 없이 터널을 켜지 않는다. 주소는 `.env` `GRAFANA_ROOT_URL`(up.sh가 넘김).
-- 포트폴리오 조회: `portfolio_views_sync.py`가 D1을 저장소 밖 SQLite(`~/.local/state/telegram-bot/portfolio-views/views.db`)로 10분마다 복사(LaunchAgent `dev.yakc0202.portfolio-views-sync`), Grafana "포트폴리오 조회" 대시보드가 읽는다. 설정은 `~/.config/telegram-bot/observability/portfolio.env`. 방문자 네트워크 이름과 IP가 담기므로 공개 주소로 열지 않는다.
+- 봇 로그: Alloy가 `~/Documents/logs/telegram-bot/stderr.log`를 읽어 Loki로 보내고, WARNING 이상은 Loki 규칙이 묶어 로그 채팅방으로 보낸다. 봇의 줄 단위 WARNING 전송은 `.env` `LOG_SHIP_WARNING=false`로 끈다.
 
 ### 피드백 방 (`feedback/feedback.py`)
 

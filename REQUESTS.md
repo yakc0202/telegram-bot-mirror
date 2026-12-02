@@ -1217,3 +1217,15 @@
 - 바뀐 것(`main.py`): `Retry(read=False)`로 바꿔 `ReadTimeout`이 그대로 올라오게 했다. `send_to_summary_chat`은 `ReadTimeout`이면 재전송 큐에 넣지 않고 None을 돌려준다(이전 요약 링크는 저장하지 않음). `_retry_send_queue_loop`는 `ReadTimeout`이면 `SEND_UNCONFIRMED`로 보고 큐에서 뺀다.
 - 진단 근거: 봇 세션 설정으로 느린 로컬 서버에 보내 보니 바꾸기 전에는 `ConnectionError`, 바꾼 뒤에는 `ReadTimeout`이 나고 요청은 1번만 갔다. 연결 실패는 그대로 3번 다시 시도한다(`ConnectionError`, Max retries).
 - 알아둘 점: 정리 전송(`send_bot_message_raw`, `send_html_document`)은 예외를 모두 None으로 처리해 바뀐 것이 없다.
+
+### 2026-12-02 관측 스택을 별도 저장소로 분리
+- 상태: 완료 (push 전, 사용자 확인 대기)
+- 배경: Grafana에 포트폴리오 조회 대시보드까지 들어가 봇 저장소와 상관없는 설정이 늘었다. 사용자가 관측 스택 전체를 따로 빼기로 정했다.
+- 바뀐 것:
+  - `observability/`를 `git subtree split`으로 이력째 `~/observability`(새 로컬 저장소, GitHub 원격 없음)로 옮겼다. 봇 저장소에서는 폴더를 지우고 `architecture.png`만 `docs/`로 옮겨 README 그림을 유지했다.
+  - compose 이름 `telegram-bot-observability` → `observability`. 볼륨 6개를 `observability_*`로 복사했고(크기 일치), 예전 볼륨은 백업으로 남겼다.
+  - 보안 값과 상태 경로: `~/.config/observability/.env`(LOG_BOT_TOKEN, LOG_CHAT_WARNING, GRAFANA_ROOT_URL을 봇 `.env`에서 복사), `~/.config/observability/portfolio.env`, Alertmanager 설정은 `~/.config/observability/alertmanager/`(컨테이너에는 이 하위 폴더만 마운트), 조회 기록 `~/.local/state/observability/portfolio-views/`.
+  - LaunchAgent `dev.yakc0202.portfolio-views-sync`가 `~/observability/portfolio_views_sync.py`를 실행하게 고쳤다.
+  - `AGENTS.md` 관측성 절은 봇 쪽 규칙만 남기고 스택 규칙은 `~/observability/AGENTS.md`로 옮겼다. `deploy.yml`의 `observability/**` 제외 줄은 남겨 두었다(배포에 영향 없음).
+- 확인: 새 스택 6개 서비스 기동, Grafana health ok, Prometheus 대상 5개 up과 15일 이상 이전 표본, Loki 32일치 로그와 새 로그 유입, 전환 뒤 봇 trace(`message.process`) 수신, 포트폴리오 조회 동기화 정상.
+- 알아둘 점: 봇 로그 토큰을 바꾸면 봇 `.env`와 `~/.config/observability/.env`를 같이 고친다. 예전 볼륨과 예전 설정 폴더(`~/.config/telegram-bot/observability`, `~/.local/state/telegram-bot/portfolio-views`)는 며칠 써 본 뒤 지운다.
