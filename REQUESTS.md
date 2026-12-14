@@ -1232,15 +1232,17 @@
   - 공개 미러: 처음 push에서 `observability/`가 지워졌으나 사용자가 미러에는 남기길 원해 분리 직전 파일을 되살리고 `observability/README.md`에 별도 비공개 저장소로 분리했다는 안내를 넣었다. `mirror-push.sh`에 `MIRROR_ONLY_DIRS = {'observability'}`를 두어 이후 미러 push에서도 지우지 않는다.
 
 ### 2026-12-14 "텔레그램(피드백 방)으로 일을 시켰는데 왜 안 해?"
-- 상태: 진행중
+- 상태: 완료
 - 진단: 피드백 수집기(`dev.yakc0202.telegram-feedback`)는 10분마다 정상 실행됐지만 11/23 이후 쌓인 피드백이 0건이었다. 12/7부터 도는 청약 알림(`~/.soco-alert/heart_server.py`, LaunchAgent `dev.yakc0202.soco-heart`)이 같은 `LOG_BOT_TOKEN`으로 `getUpdates`를 50초 롱폴링하면서 `allowed_updates`를 반응(`message_reaction`, `message_reaction_count`)만으로 바꿔, 피드백 방의 일반 메시지가 버려졌다. `getWebhookInfo`의 `allowed_updates`가 반응 두 개로 나와 확인했고, 피드백 방 기록에서 12/12 19:37 메시지("왜 자꾸 정량 데이터가 누락돼?")가 수집되지 않은 것을 봤다.
 - 처리: 놓친 12/12 메시지를 `inbox.jsonl`에 직접 넣고 worker를 띄웠다.
 - 결정: 청약 알림에 별도 봇을 쓴다(사용자 선택).
-- 사용자가 할 일: BotFather에서 청약 알림용 봇을 만들어 토큰을 주고, 그 봇을 "청약" 채널 관리자로 추가.
-- 남은 일: 토큰을 받으면 `.env`에 `SOCO_BOT_TOKEN`으로 넣고 `dev.yakc0202.soco-heart` plist에 `SOCO_TOKEN_VAR=SOCO_BOT_TOKEN`을 넣어 다시 띄운다. 그 전까지는 피드백 방에 쓰는 'push'·'처리' 같은 명령도 버려질 수 있다.
+- 사용자가 한 일: BotFather에서 청약 알림용 봇을 만들어 `.env`에 `SOCO_BOT_TOKEN`으로 넣고 "청약" 채널 관리자로 추가(봇 API `getChatMember`로 administrator 확인).
+- 바뀐 것: `dev.yakc0202.soco-heart` plist의 `SOCO_TOKEN_VAR`를 `LOG_BOT_TOKEN`에서 `SOCO_BOT_TOKEN`으로 바꿔 다시 띄움(원본 `~/.soco-alert/soco-heart.plist.bak`). 예전 봇의 읽기 위치는 `~/.soco-alert/offset.old-logbot`으로 옮김. 이후 `feedback.py collect` 뒤 로그 봇 `allowed_updates`가 `['message']`로 돌아온 것 확인.
+- 알아둘 점: 같은 봇 토큰으로 `getUpdates`를 받는 프로그램은 하나만 둔다.
+- 서버 끊김: api.telegram.org 연결 끊김(`Connection reset by peer`, 핸드셰이크 시간 초과)은 청약 알림 기준 하루 5~29번, 피드백 수집기는 11/18 이후 31번. 두 프로그램 모두 읽기 위치를 실패 때 올리지 않고 다음 차례에 다시 받으므로 메시지는 잃지 않는다. 직접 curl 6번은 모두 성공했다. 손대지 않음.
 
 ### 2026-12-14 "왜 자꾸 정량 데이터가 누락돼?" (피드백 54)
-- 상태: 진행중 (커밋 완료, 방의 push 대기)
+- 상태: 완료 (배포·미러 반영, 다음 정리에서 FRED 누락 경고 확인 필요)
 - 진단: 12/11 08시부터 12/14 08시까지 7회차 모두 `정량 데이터 누락: FRED 금리 4개 중 1~3개 못 가져옴 — ReadTimeout (read timeout=10)` 경고가 났다. yfinance 시세는 그동안 정상이었다. FRED `fredgraph.csv`를 직접 받아 보니 시계열마다 응답까지 8~10초가 걸렸고, 기간을 줄여 500바이트만 받아도 같았다(서버 쪽 지연). 읽기 제한이 10초라 넘나들며 실패했다.
 - 바뀐 것(`main.py`): `_get_fred_csv` 추가. 읽기 제한 `FRED_READ_TIMEOUT`(기본 40초), 시간 초과·연결 실패·5xx면 `FRED_RETRY_DELAY`(5초) 뒤 다시 시도해 `FRED_MAX_ATTEMPTS`(3회)까지. 받는 구간은 최근 60일(`cosd=`)로 줄였다. `fetch_rates_quant_data`는 4개 시계열을 동시에 받는다(최악 약 160초, 정리는 `asyncio.to_thread`라 수신은 안 멈춤).
 - 시험: 실제 FRED로 4개 모두 10.4초에 받음(누락 없음). 읽기 제한 2초·2회로 강제 실패시켜 재시도 로그와 `정량 데이터 누락` 기록이 그대로 남는 것 확인.
