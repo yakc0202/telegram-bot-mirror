@@ -2427,15 +2427,41 @@ def fetch_asia_quant_data() -> Optional[dict]:
     return _fetch_yfinance_quant(ASIA_QUANT_TICKERS, "Yahoo 아시아 지수")
 
 
+# fredgraph.csv는 데이터 크기와 상관없이 응답까지 8~10초씩 걸려서 읽기 제한 10초면 자주 넘는다.
+# 읽기 제한을 넉넉히 두고, 시간 초과·연결 실패·5xx는 잠시 뒤 다시 시도한다.
+FRED_READ_TIMEOUT = int(os.environ.get("FRED_READ_TIMEOUT", "40"))
+FRED_MAX_ATTEMPTS = int(os.environ.get("FRED_MAX_ATTEMPTS", "3"))
+FRED_RETRY_DELAY = int(os.environ.get("FRED_RETRY_DELAY", "5"))
+# 전체 이력 대신 최근 구간만 받는다(휴장·공휴일이 겹쳐도 값 2개는 충분히 남는 길이)
+FRED_LOOKBACK_DAYS = 60
+
+
+def _get_fred_csv(series_id: str) -> requests.Response:
+    start = (datetime.now(timezone.utc) - timedelta(days=FRED_LOOKBACK_DAYS)).strftime("%Y-%m-%d")
+    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}&cosd={start}"
+    for attempt in range(1, FRED_MAX_ATTEMPTS + 1):
+        try:
+            resp = requests.get(url, timeout=(10, FRED_READ_TIMEOUT))
+            if resp.status_code >= 500 and attempt < FRED_MAX_ATTEMPTS:
+                raise requests.HTTPError(f"{resp.status_code} Server Error", response=resp)
+            resp.raise_for_status()
+            return resp
+        except (requests.Timeout, requests.ConnectionError, requests.HTTPError) as e:
+            retryable = not isinstance(e, requests.HTTPError) or (
+                e.response is not None and e.response.status_code >= 500)
+            if not retryable or attempt >= FRED_MAX_ATTEMPTS:
+                raise
+            log.info(f"FRED 시계열({series_id}) {attempt}번째 조회 실패, "
+                     f"{FRED_RETRY_DELAY}초 뒤 다시 시도: {_short_error(e)}")
+            time.sleep(FRED_RETRY_DELAY)
+
+
 def fetch_fred_series_latest(series_id: str, raise_errors: bool = False) -> Optional[dict]:
     """FRED의 fredgraph.csv 공개 엔드포인트(API 키 불필요)에서 시계열의 최신 값과 그 직전
     값을 조회. FRED는 휴장일 등 값이 없는 날을 '.'으로 표기하므로 걸러내고 실제 값이 있는
     마지막 두 지점을 비교함. 실패해도 항상 None을 반환해서 정리 기능 전체가 죽지 않도록 함."""
     try:
-        resp = requests.get(
-            f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}", timeout=10,
-        )
-        resp.raise_for_status()
+        resp = _get_fred_csv(series_id)
         rows = [r.split(",") for r in resp.text.strip().split("\n")[1:] if r.strip()]
         valid = [(d, float(v)) for d, v in rows if v not in (".", "")]
         if len(valid) < 2:
@@ -2454,13 +2480,22 @@ def fetch_fred_series_latest(series_id: str, raise_errors: bool = False) -> Opti
 
 
 def fetch_rates_quant_data() -> Optional[dict]:
-    """FRED_RATE_SERIES에 정의된 금리 시계열(명목/실질/BEI)을 전부 조회."""
+    """FRED_RATE_SERIES에 정의된 금리 시계열(명목/실질/BEI)을 전부 조회. 시계열마다 응답이
+    느려서 동시에 받는다."""
+    from concurrent.futures import ThreadPoolExecutor
     result, errors = {}, {}
-    for name, series_id in FRED_RATE_SERIES.items():
+
+    def _one(series_id):
         try:
-            data = fetch_fred_series_latest(series_id, raise_errors=True)
+            return fetch_fred_series_latest(series_id, raise_errors=True), None
         except Exception as e:
-            errors[name] = _short_error(e)
+            return None, _short_error(e)
+
+    with ThreadPoolExecutor(max_workers=len(FRED_RATE_SERIES)) as pool:
+        outcomes = list(pool.map(_one, FRED_RATE_SERIES.values()))
+    for name, (data, err) in zip(FRED_RATE_SERIES, outcomes):
+        if err:
+            errors[name] = err
             continue
         if data:
             result[name] = data
