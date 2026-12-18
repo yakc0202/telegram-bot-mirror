@@ -1247,3 +1247,4 @@
 - 바뀐 것(`main.py`): `_get_fred_csv` 추가. 읽기 제한 `FRED_READ_TIMEOUT`(기본 40초), 시간 초과·연결 실패·5xx면 `FRED_RETRY_DELAY`(5초) 뒤 다시 시도해 `FRED_MAX_ATTEMPTS`(3회)까지. 받는 구간은 최근 60일(`cosd=`)로 줄였다. `fetch_rates_quant_data`는 4개 시계열을 동시에 받는다(최악 약 160초, 정리는 `asyncio.to_thread`라 수신은 안 멈춤).
 - 시험: 실제 FRED로 4개 모두 10.4초에 받음(누락 없음). 읽기 제한 2초·2회로 강제 실패시켜 재시도 로그와 `정량 데이터 누락` 기록이 그대로 남는 것 확인.
 - 알아둘 점: 배포 뒤 다음 회차부터 FRED 누락 경고가 사라지는지 본다. 40초를 넘는 지연이 계속되면 FRED API 키(`api.stlouisfed.org`) 방식이나 yfinance `^TNX`(10년물만) 대체를 검토.
+
